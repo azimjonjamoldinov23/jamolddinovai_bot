@@ -307,3 +307,17 @@ class MediaAsset(models.Model):
 
     def __str__(self):
         return f"{self.get_key_display()} · {self.title}"
+
+class BotFSMState(models.Model):
+    """Persistent aiogram FSM state shared across process restarts."""
+
+    key = models.CharField(max_length=64, primary_key=True)
+    state = models.CharField(max_length=255, null=True, blank=True)
+    data = models.JSONField(default=dict, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "academy_botfsmstate"
+
+    def __str__(self):
+        return self.key

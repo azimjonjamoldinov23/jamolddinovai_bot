@@ -1366,35 +1366,72 @@ async def my_lessons(message: Message):
     if not active_plan:
         await message.answer("📚 Faol kurs yo‘q. Avval kurs tarifini sotib oling.")
         return
+
+    # Use one private, single-use invitation link when a channel is configured.
+    try:
+        channels = await get_channels()
+        course_channel = next(
+            (channel for channel in channels if channel.plan_id == active_plan.id),
+            None,
+        )
+        if course_channel:
+            invite = await message.bot.create_chat_invite_link(
+                chat_id=int(course_channel.chat_id),
+                expire_date=timezone.now() + timedelta(
+                    seconds=course_channel.invite_expire_seconds
+                ),
+                member_limit=course_channel.invite_member_limit,
+                creates_join_request=False,
+            )
+            keyboard = InlineKeyboardMarkup(
+                inline_keyboard=[[
+                    InlineKeyboardButton(
+                        text="🎬 Kurs kanaliga kirish",
+                        url=invite.invite_link,
+                    )
+                ]]
+            )
+            await message.answer(
+                f"📚 <b>{html.escape(active_plan.title)} darslari</b>\n"
+                "━━━━━━━━━━━━━━━━\n\n"
+                "Barcha darslar va video materiallar kurs kanalida jamlangan.\n"
+                "Quyidagi tugma orqali yopiq kanalga kiring.\n\n"
+                "🔐 Havola siz uchun maxsus va cheklangan muddatga amal qiladi.",
+                parse_mode="HTML",
+                reply_markup=keyboard,
+            )
+            return
+    except (TelegramAPIError, ValueError):
+        logger.warning(
+            "Kurs kanali uchun taklif havolasi yaratilmadi.",
+            exc_info=True,
+        )
+
     if not lessons:
         await message.answer(
-            "📚 <b>Mening darslarim</b>\n━━━━━━━━━━━━━━━━\n\n"
-            "Sizning tarifingiz bo‘yicha darslar va video materiallar "
-            "hozir tayyorlanmoqda.",
+            f"📚 <b>{html.escape(active_plan.title)} darslari</b>\n"
+            "━━━━━━━━━━━━━━━━\n\n"
+            "Darslar va video materiallar hozir tayyorlanmoqda.",
             parse_mode="HTML",
         )
         return
-    await message.answer(
-        f"📚 <b>{html.escape(active_plan.title)} darslari</b>\n"
+
+    lines = [
+        f"📚 <b>{html.escape(active_plan.title)} darslari</b>",
         "━━━━━━━━━━━━━━━━",
-        parse_mode="HTML",
-    )
+        "",
+    ]
     for lesson in lessons:
-        caption = (
-            f"📘 <b>{html.escape(lesson.title)}</b>\n"
-            f"{html.escape(lesson.description)}"
-        )
-        if lesson.telegram_file_id:
-            try:
-                await message.answer_video(
-                    lesson.telegram_file_id,
-                    caption=caption,
-                    parse_mode="HTML",
-                )
-            except TelegramAPIError:
-                await message.answer(caption, parse_mode="HTML")
-        else:
-            await message.answer(caption, parse_mode="HTML")
+        lines.append(f"📘 <b>{html.escape(lesson.title)}</b>")
+        if lesson.description:
+            lines.append(html.escape(lesson.description))
+        lines.append("")
+
+    lesson_text = "\n".join(lines).strip()
+    if len(lesson_text) > 4000:
+        lesson_text = lesson_text[:3950].rsplit("\n", 1)[0]
+        lesson_text += "\n\n⚠️ Qolgan darslar kurs kanalida beriladi."
+    await message.answer(lesson_text, parse_mode="HTML")
 
 
 @router.callback_query(F.data == "how_course")

@@ -886,6 +886,8 @@ async def video_receipt_document(message: Message, state: FSMContext):
 
 
 async def finish_video_receipt(message: Message, state: FSMContext, data: dict, file_id: str, receipt_type: str):
+    # Keep registration automatic even when the customer skipped /start.
+    await save_user(message.from_user)
     order = await create_video_order(
         message.from_user.id,
         data["duration_label"],
@@ -1011,6 +1013,8 @@ async def ad_receipt_document(message: Message, state: FSMContext):
 
 
 async def finish_ad_receipt(message: Message, state: FSMContext, data: dict, file_id: str, receipt_type: str):
+    # Keep registration automatic even when the customer skipped /start.
+    await save_user(message.from_user)
     order = await create_ad_order(
         message.from_user.id,
         data["package_name"],
@@ -1237,6 +1241,8 @@ async def wallet_receipt_document(message: Message, state: FSMContext):
 
 
 async def save_wallet_receipt(message: Message, state: FSMContext, data: dict, file_id: str, receipt_type: str):
+    # Ensure the customer row exists before creating the wallet transaction.
+    await save_user(message.from_user)
     amount = int(data.get("amount", 0))
     transaction_record = await create_wallet_deposit(message.from_user.id, amount, file_id)
     if not transaction_record:
@@ -1281,6 +1287,8 @@ async def save_wallet_receipt(message: Message, state: FSMContext, data: dict, f
 
 
 async def save_receipt(message: Message, state: FSMContext, data: dict, file_id: str, receipt_type: str):
+    # Ensure every receipt sender is registered, including direct checkout users.
+    await save_user(message.from_user)
     mode = data.get("mode")
     if mode == "wallet":
         transaction_record = await create_wallet_deposit(

@@ -1,8 +1,18 @@
-# JAMOLDDINOV.AI production infrastructure
-# Pushes to main automatically deploy both services after the first Blueprint sync.
+# JAMOLDDINOV.AI — single always-on Render instance.
+# One paid Starter web service runs both Django admin and the Telegram bot.
+# After the first sync is approved, pushes to main automatically redeploy.
 
-envVarGroups:
-  - name: jamolddinovai-production-settings
+services:
+  - type: web
+    name: jamolddinovai
+    runtime: python
+    plan: starter
+    region: frankfurt
+    branch: main
+    autoDeployTrigger: commit
+    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
+    startCommand: python manage.py migrate --noinput && python -m bot.production
+    healthCheckPath: /healthz/
     envVars:
       - key: DJANGO_SECRET_KEY
         generateValue: true
@@ -10,35 +20,7 @@ envVarGroups:
         value: "False"
       - key: DJANGO_ALLOWED_HOSTS
         value: ".onrender.com,127.0.0.1,localhost"
-
-services:
-  - type: web
-    name: jamolddinovai-admin
-    runtime: python
-    plan: free
-    region: frankfurt
-    branch: main
-    autoDeployTrigger: commit
-    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
-    startCommand: python manage.py migrate && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120
-    healthCheckPath: /healthz/
-    envVars:
-      - fromGroup: jamolddinovai-production-settings
-      - key: DATABASE_URL
-        sync: false
-
-  - type: worker
-    name: jamolddinovai-bot
-    runtime: python
-    plan: starter
-    region: frankfurt
-    branch: main
-    autoDeployTrigger: commit
-    buildCommand: pip install -r requirements.txt
-    startCommand: python manage.py migrate && python -m bot.run
-    envVars:
-      - fromGroup: jamolddinovai-production-settings
-      - key: DATABASE_URL
-        sync: false
       - key: BOT_TOKEN
-        sync: false
+        value: "SET_BOT_TOKEN_IN_RENDER_DASHBOARD"
+      - key: DATABASE_URL
+        value: "SET_NEON_DATABASE_URL_IN_RENDER_DASHBOARD"

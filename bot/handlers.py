@@ -1787,7 +1787,9 @@ async def forward_help_text(message: Message, state: FSMContext):
     )
     for admin_id in configured_admin_ids():
         try:
-            await message.bot.send_message(admin_id, admin_text, parse_mode="HTML")
+            await message.bot.send_message(admin_id, admin_text, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                    InlineKeyboardButton(text="✉️ Foydalanuvchiga javob berish", callback_data=f"support_reply:{message.from_user.id}")
+                ]]),)
         except TelegramAPIError:
             logger.warning("Yordam xabari adminga yuborilmadi.", exc_info=True)
     await state.clear()
@@ -1816,6 +1818,9 @@ async def forward_help_photo(message: Message, state: FSMContext):
                 message.photo[-1].file_id,
                 caption=admin_text,
                 parse_mode="HTML",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                    InlineKeyboardButton(text="✉️ Foydalanuvchiga javob berish", callback_data=f"support_reply:{message.from_user.id}")
+                ]]),
             )
         except TelegramAPIError:
             logger.warning("Yordam rasmi adminga yuborilmadi.", exc_info=True)
@@ -1845,6 +1850,9 @@ async def forward_help_document(message: Message, state: FSMContext):
                 message.document.file_id,
                 caption=admin_text,
                 parse_mode="HTML",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                    InlineKeyboardButton(text="✉️ Foydalanuvchiga javob berish", callback_data=f"support_reply:{message.from_user.id}")
+                ]]),
             )
         except TelegramAPIError:
             logger.warning("Yordam fayli adminga yuborilmadi.", exc_info=True)
@@ -1874,6 +1882,9 @@ async def forward_help_video(message: Message, state: FSMContext):
                 message.video.file_id,
                 caption=admin_text,
                 parse_mode="HTML",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                    InlineKeyboardButton(text="✉️ Foydalanuvchiga javob berish", callback_data=f"support_reply:{message.from_user.id}")
+                ]]),
             )
         except TelegramAPIError:
             logger.warning("Yordam videosi adminga yuborilmadi.", exc_info=True)
@@ -1902,11 +1913,59 @@ async def forward_help_voice(message: Message, state: FSMContext):
                 message.voice.file_id,
                 caption=admin_text,
                 parse_mode="HTML",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                    InlineKeyboardButton(text="✉️ Foydalanuvchiga javob berish", callback_data=f"support_reply:{message.from_user.id}")
+                ]]),
             )
         except TelegramAPIError:
             logger.warning("Yordam ovozi adminga yuborilmadi.", exc_info=True)
     await state.clear()
     await message.answer("✅ Xabaringiz administratorga yetkazildi.")
+
+
+
+@router.callback_query(F.data.startswith("support_reply:"))
+async def start_support_reply(callback: CallbackQuery, state: FSMContext):
+    if not is_admin(callback.from_user.id):
+        await callback.answer("Ruxsat yo‘q.", show_alert=True)
+        return
+    try:
+        user_id = int(callback.data.split(":", 1)[1])
+    except (ValueError, IndexError):
+        await callback.answer("Foydalanuvchi aniqlanmadi.", show_alert=True)
+        return
+    await state.clear()
+    await state.set_state(SupportReplyState.waiting_message)
+    await state.update_data(reply_user_id=user_id)
+    await callback.message.answer(
+        f"✍️ <b>{user_id}</b> foydalanuvchiga yuboriladigan javobni kiriting:",
+        parse_mode="HTML",
+    )
+    await callback.answer()
+
+
+@router.message(SupportReplyState.waiting_message, F.text)
+async def send_support_reply(message: Message, state: FSMContext):
+    if not is_admin(message.from_user.id):
+        await state.clear()
+        return
+    data = await state.get_data()
+    user_id = data.get("reply_user_id")
+    if not user_id:
+        await state.clear()
+        await message.answer("Foydalanuvchi topilmadi. Qaytadan murojaat tugmasini bosing.")
+        return
+    try:
+        await message.bot.send_message(
+            int(user_id),
+            f"✉️ <b>Administrator javobi</b>\\n\\n{html.escape(message.text or '')}",
+            parse_mode="HTML",
+        )
+        await save_support_message(int(user_id), "admin", "text", text=message.text or "")
+        await message.answer("✅ Javob faqat shu murojaat egasiga yuborildi.")
+    except TelegramAPIError:
+        await message.answer("❌ Javob yuborilmadi. Foydalanuvchi botni bloklagan bo‘lishi mumkin.")
+    await state.clear()
 
 
 @router.message(F.reply_to_message)
@@ -1930,6 +1989,9 @@ async def admin_reply_to_support(message: Message):
                 user_id,
                 f"✍️ <b>Adminga javob</b>\n\n{html.escape(message.text)}",
                 parse_mode="HTML",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                    InlineKeyboardButton(text="✉️ Foydalanuvchiga javob berish", callback_data=f"support_reply:{message.from_user.id}")
+                ]]),
             )
         elif message.photo:
             await message.bot.send_photo(
@@ -1937,6 +1999,9 @@ async def admin_reply_to_support(message: Message):
                 message.photo[-1].file_id,
                 caption="✍️ <b>Adminga javob</b>",
                 parse_mode="HTML",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                    InlineKeyboardButton(text="✉️ Foydalanuvchiga javob berish", callback_data=f"support_reply:{message.from_user.id}")
+                ]]),
             )
         elif message.document:
             await message.bot.send_document(
@@ -1944,6 +2009,9 @@ async def admin_reply_to_support(message: Message):
                 message.document.file_id,
                 caption="✍️ <b>Adminga javob</b>",
                 parse_mode="HTML",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                    InlineKeyboardButton(text="✉️ Foydalanuvchiga javob berish", callback_data=f"support_reply:{message.from_user.id}")
+                ]]),
             )
         elif message.video:
             await message.bot.send_video(
@@ -1951,6 +2019,9 @@ async def admin_reply_to_support(message: Message):
                 message.video.file_id,
                 caption="✍️ <b>Adminga javob</b>",
                 parse_mode="HTML",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                    InlineKeyboardButton(text="✉️ Foydalanuvchiga javob berish", callback_data=f"support_reply:{message.from_user.id}")
+                ]]),
             )
         elif message.voice:
             await message.bot.send_voice(
@@ -1958,6 +2029,9 @@ async def admin_reply_to_support(message: Message):
                 message.voice.file_id,
                 caption="✍️ <b>Adminga javob</b>",
                 parse_mode="HTML",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                    InlineKeyboardButton(text="✉️ Foydalanuvchiga javob berish", callback_data=f"support_reply:{message.from_user.id}")
+                ]]),
             )
         await message.answer("✅ Javob foydalanuvchiga yuborildi.")
     except TelegramAPIError:

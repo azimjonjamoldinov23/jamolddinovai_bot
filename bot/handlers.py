@@ -1958,7 +1958,7 @@ async def send_support_reply(message: Message, state: FSMContext):
     try:
         await message.bot.send_message(
             int(user_id),
-            f"✉️ <b>Administrator javobi</b>\\n\\n{html.escape(message.text or '')}",
+            f"✉️ <b>Administrator javobi</b>\n\n{html.escape(message.text or '')}",
             parse_mode="HTML",
         )
         await save_support_message(int(user_id), "admin", "text", text=message.text or "")

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from aiogram import Router, F
 from aiogram.exceptions import TelegramAPIError
-from aiogram.filters import CommandStart
+from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import (
@@ -100,6 +100,10 @@ class SupportReplyState(StatesGroup):
 
 class VideoDeliveryState(StatesGroup):
     waiting_video = State()
+
+
+class ChannelSetupState(StatesGroup):
+    waiting_channel_post = State()
 
 
 def configured_admin_ids():
@@ -686,6 +690,22 @@ def toggle_plan(plan_id):
 @database_sync_to_async
 def get_channels():
     return list(CourseChannel.objects.select_related("plan").filter(is_active=True).order_by("plan__sort_order"))
+
+
+@database_sync_to_async
+def save_course_channel(plan_title, chat_id, channel_name):
+    plan = CoursePlan.objects.filter(title__iexact=plan_title).first()
+    if not plan:
+        return None
+    channel, _ = CourseChannel.objects.update_or_create(
+        plan=plan,
+        defaults={
+            "chat_id": str(chat_id),
+            "name": channel_name or f"{plan.title} kurs kanali",
+            "is_active": True,
+        },
+    )
+    return {"plan_title": plan.title, "channel_name": channel.name}
 
 
 @database_sync_to_async
@@ -2558,20 +2578,127 @@ async def admin_channels(callback: CallbackQuery):
         await callback.answer("Ruxsat yo‘q.", show_alert=True)
         return
     channels = await get_channels()
-    if not channels:
-        await callback.message.answer(
-            "🔐 Yopiq kanal sozlanmagan.\nDjango Admin → Course channels bo‘limidan kanal qo‘shing.",
-            reply_markup=admin_menu(),
-        )
-    else:
-        lines = ["🔐 <b>Yopiq kanallar</b>\n"]
+    lines = ["🔐 <b>Kurs kanallari</b>\\n"]
+    if channels:
         for channel in channels:
             lines.append(
                 f"• {html.escape(channel.plan.title)} — {html.escape(channel.name)} "
                 f"(ID: <code>{html.escape(channel.chat_id)}</code>)"
             )
-        await callback.message.answer("\n".join(lines), parse_mode="HTML", reply_markup=admin_menu())
+    else:
+        lines.append("Hozircha kanal ulanmagan.")
+    lines.extend([
+        "",
+        "<b>➕ Yangi kanal ulash:</b>",
+        "1. Yopiq kanalingizga botni administrator qiling.",
+        "2. Botga <code>/setchannel PREMIUM</code> yuboring.",
+        "3. Kanal ichidagi bitta postni botga forward qiling.",
+        "Shundan keyin bot kanalni tarifga avtomatik bog‘laydi.",
+    ])
+    await callback.message.answer(
+        "\\n".join(lines),
+        parse_mode="HTML",
+        reply_markup=admin_menu(),
+    )
     await callback.answer()
+
+
+@router.message(Command("setchannel"))
+async def start_course_channel_setup(message: Message, state: FSMContext):
+    if not is_admin(message.from_user.id):
+        await message.answer("Ruxsat yo‘q.")
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) < 2:
+        await message.answer(
+            "Tarif nomini ko‘rsating. Masalan: <code>/setchannel PREMIUM</code>",
+            parse_mode="HTML",
+        )
+        return
+    plan_title = parts[1].strip()
+    plans = await get_all_plans()
+    plan = next(
+        (item for item in plans if item.title.casefold() == plan_title.casefold()),
+        None,
+    )
+    if not plan:
+        await message.answer("Bunday tarif topilmadi. START, PLUS yoki PREMIUM deb yozing.")
+        return
+    await state.update_data(channel_plan_title=plan.title)
+    await state.set_state(ChannelSetupState.waiting_channel_post)
+    await message.answer(
+        f"✅ <b>{html.escape(plan.title)}</b> tarifi tanlandi.\\n\\n"
+        "Endi yopiq kanalingiz ichidagi bitta postni shu botga forward qiling.\\n"
+        "Bot kanalni aniqlaydi va tarifga ulaydi. Bot kanalda administrator "
+        "bo‘lishi hamda yangi taklif havolalari yaratish huquqiga ega bo‘lishi kerak.",
+        parse_mode="HTML",
+    )
+
+
+@router.message(ChannelSetupState.waiting_channel_post)
+async def finish_course_channel_setup(message: Message, state: FSMContext):
+    if not is_admin(message.from_user.id):
+        await state.clear()
+        await message.answer("Ruxsat yo‘q.")
+        return
+    origin = getattr(message, "forward_origin", None)
+    origin_type = getattr(origin, "type", None)
+    channel_chat = getattr(origin, "chat", None)
+    if origin_type != "channel" or channel_chat is None:
+        await message.answer(
+            "Kanal ichidagi postni forward qiling. Oddiy matn yoki kanal havolasi yetarli emas."
+        )
+        return
+
+    try:
+        bot_user = await message.bot.get_me()
+        bot_member = await message.bot.get_chat_member(
+            chat_id=channel_chat.id,
+            user_id=bot_user.id,
+        )
+        status = getattr(bot_member.status, "value", bot_member.status)
+        can_invite = (
+            status == "creator"
+            or (
+                status == "administrator"
+                and bool(getattr(bot_member, "can_invite_users", False))
+            )
+        )
+        if not can_invite:
+            await message.answer(
+                "⚠️ Bot kanalda administrator emas yoki taklif havolasi yaratish "
+                "huquqi yo‘q. Botga administrator huquqini va “Invite users” "
+                "ruxsatini bering, keyin postni qayta forward qiling."
+            )
+            return
+    except TelegramAPIError:
+        logger.warning("Kurs kanalidagi bot huquqlari tekshirilmadi.", exc_info=True)
+        await message.answer(
+            "⚠️ Kanalni tekshira olmadim. Bot kanalga qo‘shilganini va "
+            "administrator ekanini tekshiring."
+        )
+        return
+
+    data = await state.get_data()
+    plan_title = data.get("channel_plan_title")
+    saved = await save_course_channel(
+        plan_title,
+        channel_chat.id,
+        getattr(channel_chat, "title", "") or "",
+    )
+    if not saved:
+        await state.clear()
+        await message.answer("Tarif topilmadi. /setchannel PREMIUM buyrug‘ini qayta yuboring.")
+        return
+    await state.clear()
+    await message.answer(
+        f"✅ <b>Kanal muvaffaqiyatli ulandi!</b>\\n\\n"
+        f"🎓 Tarif: <b>{html.escape(saved['plan_title'])}</b>\\n"
+        f"🔐 Kanal: <b>{html.escape(saved['channel_name'])}</b>\\n\\n"
+        "Endi foydalanuvchi “📚 Mening darslarim” tugmasini bosganda, "
+        "bot unga shaxsiy kanal havolasini yuboradi.",
+        parse_mode="HTML",
+    )
 
 
 @router.callback_query(F.data == "admin_lessons")

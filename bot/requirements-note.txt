@@ -1,0 +1,1 @@
+Bot Django ORM bilan ishlaydi; botni ishga tushirishdan oldin Django migratsiyalarini bajaring.

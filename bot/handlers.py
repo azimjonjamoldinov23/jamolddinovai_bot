@@ -106,6 +106,11 @@ class ChannelSetupState(StatesGroup):
     waiting_channel_post = State()
 
 
+def course_invite_url(plan_title):
+    key = f"COURSE_CHANNEL_{plan_title.strip().upper()}_URL"
+    return os.getenv(key, "").strip()
+
+
 def configured_admin_ids():
     raw = os.getenv("ADMIN_ID", "").strip() or os.getenv("ADMIN_IDS", "").strip()
     ids = []
@@ -1387,7 +1392,24 @@ async def my_lessons(message: Message):
         await message.answer("📚 Faol kurs yo‘q. Avval kurs tarifini sotib oling.")
         return
 
-    # Use one private, single-use invitation link when a channel is configured.
+    # Prefer the channel invite URL configured for this tariff.
+    configured_url = course_invite_url(active_plan.title)
+    if configured_url:
+        keyboard = InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="🎬 Kurs kanaliga kirish", url=configured_url)
+        ]])
+        await message.answer(
+            f"📚 <b>{html.escape(active_plan.title)} darslari</b>\n"
+            "━━━━━━━━━━━━━━━━\n\n"
+            "Barcha darslar va video materiallar yopiq kurs kanalida jamlangan.\n"
+            "Quyidagi tugmani bosib, kanalingizga qo‘shiling.\n\n"
+            "📌 Kanalga kirgach, darslarni ketma-ket ko‘rishingiz mumkin.",
+            parse_mode="HTML",
+            reply_markup=keyboard,
+        )
+        return
+
+    # Fallback to a Telegram-generated invite link when a channel is configured in the database.
     try:
         channels = await get_channels()
         course_channel = next(
@@ -2016,8 +2038,11 @@ async def admin_approve_payment(callback: CallbackQuery):
         await callback.answer("To‘lov topilmadi yoki allaqachon ko‘rilgan.", show_alert=True)
         return
     invite_text = ""
+    configured_url = course_invite_url(approved["plan_title"])
+    if configured_url:
+        invite_text = f"\n\n🔐 Yopiq kanal havolasi:\n{configured_url}"
     try:
-        channels = await get_channels()
+        channels = await get_channels() if not configured_url else []
         for channel in channels:
             if channel.plan.title.upper() == approved["plan_title"].upper():
                 link = await callback.bot.create_chat_invite_link(

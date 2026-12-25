@@ -384,7 +384,9 @@ def create_wallet_deposit(telegram_id, amount, file_id):
 @database_sync_to_async
 def wallet_buy(telegram_id, plan_id):
     with transaction.atomic():
-        user = TelegramUser.objects.select_for_update().select_related("active_plan").filter(
+        # Lock only the TelegramUser row. Joining nullable active_plan while
+        # using SELECT FOR UPDATE causes PostgreSQL NotSupportedError.
+        user = TelegramUser.objects.select_for_update().filter(
             telegram_id=telegram_id
         ).first()
         plan = CoursePlan.objects.select_for_update().filter(

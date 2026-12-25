@@ -2578,7 +2578,7 @@ async def admin_channels(callback: CallbackQuery):
         await callback.answer("Ruxsat yo‘q.", show_alert=True)
         return
     channels = await get_channels()
-    lines = ["🔐 <b>Kurs kanallari</b>\\n"]
+    lines = ["🔐 <b>Kurs kanallari</b>\n"]
     if channels:
         for channel in channels:
             lines.append(
@@ -2596,7 +2596,7 @@ async def admin_channels(callback: CallbackQuery):
         "Shundan keyin bot kanalni tarifga avtomatik bog‘laydi.",
     ])
     await callback.message.answer(
-        "\\n".join(lines),
+        "\n".join(lines),
         parse_mode="HTML",
         reply_markup=admin_menu(),
     )
@@ -2627,8 +2627,8 @@ async def start_course_channel_setup(message: Message, state: FSMContext):
     await state.update_data(channel_plan_title=plan.title)
     await state.set_state(ChannelSetupState.waiting_channel_post)
     await message.answer(
-        f"✅ <b>{html.escape(plan.title)}</b> tarifi tanlandi.\\n\\n"
-        "Endi yopiq kanalingiz ichidagi bitta postni shu botga forward qiling.\\n"
+        f"✅ <b>{html.escape(plan.title)}</b> tarifi tanlandi.\n\n"
+        "Endi yopiq kanalingiz ichidagi bitta postni shu botga forward qiling.\n"
         "Bot kanalni aniqlaydi va tarifga ulaydi. Bot kanalda administrator "
         "bo‘lishi hamda yangi taklif havolalari yaratish huquqiga ega bo‘lishi kerak.",
         parse_mode="HTML",
@@ -2692,9 +2692,9 @@ async def finish_course_channel_setup(message: Message, state: FSMContext):
         return
     await state.clear()
     await message.answer(
-        f"✅ <b>Kanal muvaffaqiyatli ulandi!</b>\\n\\n"
-        f"🎓 Tarif: <b>{html.escape(saved['plan_title'])}</b>\\n"
-        f"🔐 Kanal: <b>{html.escape(saved['channel_name'])}</b>\\n\\n"
+        f"✅ <b>Kanal muvaffaqiyatli ulandi!</b>\n\n"
+        f"🎓 Tarif: <b>{html.escape(saved['plan_title'])}</b>\n"
+        f"🔐 Kanal: <b>{html.escape(saved['channel_name'])}</b>\n\n"
         "Endi foydalanuvchi “📚 Mening darslarim” tugmasini bosganda, "
         "bot unga shaxsiy kanal havolasini yuboradi.",
         parse_mode="HTML",

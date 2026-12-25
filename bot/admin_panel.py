@@ -6,7 +6,7 @@ from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message, InlineKeyboardMarkup, InlineKeyboardButton
-from asgiref.sync import sync_to_async
+from bot.db import database_sync_to_async
 from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
@@ -93,7 +93,7 @@ class WalletAdminState(StatesGroup):
     reason = State()
 
 
-@sync_to_async
+@database_sync_to_async
 def get_users_page(page=1, per_page=10, search=""):
     qs = TelegramUser.objects.select_related("active_plan").order_by("-joined_at")
     if search:
@@ -104,27 +104,27 @@ def get_users_page(page=1, per_page=10, search=""):
     return list(qs[start:start + per_page]), total
 
 
-@sync_to_async
+@database_sync_to_async
 def get_user_by_id(user_id):
     return TelegramUser.objects.select_related("active_plan").filter(id=user_id).first()
 
 
-@sync_to_async
+@database_sync_to_async
 def get_user_by_telegram(telegram_id):
     return TelegramUser.objects.select_related("active_plan").filter(telegram_id=telegram_id).first()
 
 
-@sync_to_async
+@database_sync_to_async
 def get_plans():
     return list(CoursePlan.objects.all().order_by("sort_order", "id"))
 
 
-@sync_to_async
+@database_sync_to_async
 def get_lessons():
     return list(Lesson.objects.select_related("plan").prefetch_related("access_plans").order_by("module", "order"))
 
 
-@sync_to_async
+@database_sync_to_async
 def get_stats():
     today = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)
     week = timezone.now() - timedelta(days=7)
@@ -147,7 +147,7 @@ def get_stats():
     }
 
 
-@sync_to_async
+@database_sync_to_async
 def change_wallet(user_id, amount, reason, kind):
     with transaction.atomic():
         user = TelegramUser.objects.select_for_update().filter(id=user_id).first()
@@ -171,7 +171,7 @@ def change_wallet(user_id, amount, reason, kind):
         return True
 
 
-@sync_to_async
+@database_sync_to_async
 def toggle_plan(plan_id):
     plan = CoursePlan.objects.filter(id=plan_id).first()
     if not plan:
@@ -181,7 +181,7 @@ def toggle_plan(plan_id):
     return plan
 
 
-@sync_to_async
+@database_sync_to_async
 def delete_plan(plan_id):
     plan = CoursePlan.objects.filter(id=plan_id).first()
     if not plan:
@@ -192,7 +192,7 @@ def delete_plan(plan_id):
     return True
 
 
-@sync_to_async
+@database_sync_to_async
 def toggle_user(user_id):
     user = TelegramUser.objects.filter(id=user_id).first()
     if not user:
@@ -202,7 +202,7 @@ def toggle_user(user_id):
     return user
 
 
-@sync_to_async
+@database_sync_to_async
 def delete_user(user_id):
     user = TelegramUser.objects.filter(id=user_id).first()
     if not user:
@@ -211,12 +211,12 @@ def delete_user(user_id):
     return True
 
 
-@sync_to_async
+@database_sync_to_async
 def get_card():
     return CardSettings.objects.order_by("-updated_at").first()
 
 
-@sync_to_async
+@database_sync_to_async
 def save_card(number, owner):
     card = CardSettings.objects.order_by("-updated_at").first()
     if card:
@@ -227,12 +227,12 @@ def save_card(number, owner):
         CardSettings.objects.create(card_number=number, card_owner=owner)
 
 
-@sync_to_async
+@database_sync_to_async
 def get_settings():
     return BotSetting.objects.order_by("-updated_at").first()
 
 
-@sync_to_async
+@database_sync_to_async
 def save_setting(key, value):
     setting = BotSetting.objects.order_by("-updated_at").first()
     if not setting:
@@ -241,7 +241,7 @@ def save_setting(key, value):
     setting.save(update_fields=[key, "updated_at"])
 
 
-@sync_to_async
+@database_sync_to_async
 def save_media_asset(key, file_id):
     asset = MediaAsset.objects.filter(key=key).first()
     if not asset:
@@ -252,7 +252,7 @@ def save_media_asset(key, file_id):
     return True
 
 
-@sync_to_async
+@database_sync_to_async
 def save_referral_percent(percent):
     setting = ReferralSetting.objects.order_by("-updated_at").first()
     if setting:
@@ -262,7 +262,7 @@ def save_referral_percent(percent):
         ReferralSetting.objects.create(percent=percent)
 
 
-@sync_to_async
+@database_sync_to_async
 def create_course_plan(title, price, description):
     return CoursePlan.objects.create(
         title=title,
@@ -374,7 +374,7 @@ async def plan_som(message: Message, state: FSMContext):
         except ValueError:
             await message.answer("Narx faqat raqam bo'lishi kerak.")
             return
-        plan = await sync_to_async(CoursePlan.objects.filter(id=data["plan_id"]).first)()
+        plan = await database_sync_to_async(CoursePlan.objects.filter(id=data["plan_id"]).first)()
         if plan:
             plan.price = price
             plan.save(update_fields=["price"])
@@ -574,7 +574,7 @@ async def wallet_menu(callback: CallbackQuery):
 
 @router.callback_query(F.data == "wallet_history")
 async def wallet_history(callback: CallbackQuery):
-    items = await sync_to_async(list)(
+    items = await database_sync_to_async(list)(
         WalletTransaction.objects.select_related("user").order_by("-created_at")[:30]
     )
     text = ["📜 <b>Tranzaksiyalar</b>\n"]
@@ -631,7 +631,7 @@ async def wallet_adjust_search(message: Message, state: FSMContext):
         await state.clear()
         return
     text = (message.text or "").strip().lstrip("@")
-    user = await get_user_by_telegram(int(text)) if text.isdigit() else await sync_to_async(
+    user = await get_user_by_telegram(int(text)) if text.isdigit() else await database_sync_to_async(
         TelegramUser.objects.filter(username__iexact=text).first
     )()
     if not user:

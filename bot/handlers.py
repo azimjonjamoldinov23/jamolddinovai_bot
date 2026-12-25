@@ -17,7 +17,7 @@ from aiogram.types import (
     InlineKeyboardButton,
     FSInputFile,
 )
-from asgiref.sync import sync_to_async
+from bot.db import database_sync_to_async
 from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
@@ -209,7 +209,7 @@ def is_admin(user_id):
     return user_id in configured_admin_ids()
 
 
-@sync_to_async
+@database_sync_to_async
 def save_user(tg):
     user, _ = TelegramUser.objects.update_or_create(
         telegram_id=tg.id,
@@ -220,35 +220,35 @@ def save_user(tg):
         user.save(update_fields=["referral_code"])
 
 
-@sync_to_async
+@database_sync_to_async
 def get_user(telegram_id):
     return TelegramUser.objects.select_related("active_plan").filter(
         telegram_id=telegram_id
     ).first()
 
 
-@sync_to_async
+@database_sync_to_async
 def get_plans():
     return list(CoursePlan.objects.filter(is_active=True).order_by("sort_order", "id"))
 
 
-@sync_to_async
+@database_sync_to_async
 def get_plan(plan_id):
     return CoursePlan.objects.filter(id=plan_id, is_active=True).first()
 
 
-@sync_to_async
+@database_sync_to_async
 def get_card():
     return CardSettings.objects.order_by("-updated_at").first()
 
 
-@sync_to_async
+@database_sync_to_async
 def get_media_asset(key):
     asset = MediaAsset.objects.filter(key=key, is_active=True).first()
     return asset.telegram_file_id if asset and asset.telegram_file_id else None
 
 
-@sync_to_async
+@database_sync_to_async
 def create_video_order(telegram_id, duration_label, seconds, price, receipt_file_id, receipt_type):
     user = TelegramUser.objects.filter(telegram_id=telegram_id).first()
     if not user:
@@ -263,7 +263,7 @@ def create_video_order(telegram_id, duration_label, seconds, price, receipt_file
     )
 
 
-@sync_to_async
+@database_sync_to_async
 def create_ad_order(telegram_id, package_name, price, details, receipt_file_id, receipt_type):
     user = TelegramUser.objects.filter(telegram_id=telegram_id).first()
     if not user:
@@ -278,7 +278,7 @@ def create_ad_order(telegram_id, package_name, price, details, receipt_file_id, 
     )
 
 
-@sync_to_async
+@database_sync_to_async
 def update_ad_details(order_id, details):
     order = AdOrder.objects.filter(id=order_id).first()
     if not order:
@@ -288,7 +288,7 @@ def update_ad_details(order_id, details):
     return True
 
 
-@sync_to_async
+@database_sync_to_async
 def update_video_brief(order_id, brief):
     order = VideoOrder.objects.filter(id=order_id).first()
     if not order:
@@ -298,7 +298,7 @@ def update_video_brief(order_id, brief):
     return True
 
 
-@sync_to_async
+@database_sync_to_async
 def save_support_message(telegram_id, direction, message_type, text="", file_id=""):
     user = TelegramUser.objects.filter(telegram_id=telegram_id).first()
     if not user:
@@ -312,7 +312,7 @@ def save_support_message(telegram_id, direction, message_type, text="", file_id=
     )
 
 
-@sync_to_async
+@database_sync_to_async
 def get_referral_info(telegram_id):
     user = TelegramUser.objects.filter(telegram_id=telegram_id).first()
     if not user:
@@ -333,7 +333,7 @@ def get_referral_info(telegram_id):
     }
 
 
-@sync_to_async
+@database_sync_to_async
 def get_previews():
     return list(
         CoursePreview.objects.filter(is_active=True)
@@ -342,7 +342,7 @@ def get_previews():
     )
 
 
-@sync_to_async
+@database_sync_to_async
 def create_payment(telegram_id, plan_id, file_id, receipt_type):
     user = TelegramUser.objects.filter(telegram_id=telegram_id).first()
     plan = CoursePlan.objects.filter(id=plan_id, is_active=True).first()
@@ -358,7 +358,7 @@ def create_payment(telegram_id, plan_id, file_id, receipt_type):
     )
 
 
-@sync_to_async
+@database_sync_to_async
 def create_wallet_deposit(telegram_id, amount, file_id):
     user = TelegramUser.objects.filter(telegram_id=telegram_id).first()
     if not user:
@@ -372,7 +372,7 @@ def create_wallet_deposit(telegram_id, amount, file_id):
     )
 
 
-@sync_to_async
+@database_sync_to_async
 def wallet_buy(telegram_id, plan_id):
     with transaction.atomic():
         user = TelegramUser.objects.select_for_update().select_related("active_plan").filter(
@@ -421,7 +421,7 @@ def wallet_buy(telegram_id, plan_id):
     return True, "Tarif hamyoningizdan sotib olindi."
 
 
-@sync_to_async
+@database_sync_to_async
 def approve_payment(payment_id):
     with transaction.atomic():
         payment = Payment.objects.select_for_update().select_related("user", "plan").filter(
@@ -466,7 +466,7 @@ def approve_payment(payment_id):
         }
 
 
-@sync_to_async
+@database_sync_to_async
 def reject_payment(payment_id):
     with transaction.atomic():
         payment = Payment.objects.select_for_update().select_related("user", "plan").filter(
@@ -484,7 +484,7 @@ def reject_payment(payment_id):
         }
 
 
-@sync_to_async
+@database_sync_to_async
 def approve_wallet_transaction(transaction_id):
     with transaction.atomic():
         wallet_transaction = WalletTransaction.objects.select_for_update().select_related("user").filter(
@@ -506,7 +506,7 @@ def approve_wallet_transaction(transaction_id):
         }
 
 
-@sync_to_async
+@database_sync_to_async
 def reject_wallet_transaction(transaction_id):
     with transaction.atomic():
         wallet_transaction = WalletTransaction.objects.select_for_update().select_related("user").filter(
@@ -525,7 +525,7 @@ def reject_wallet_transaction(transaction_id):
         }
 
 
-@sync_to_async
+@database_sync_to_async
 def approve_video_order(order_id):
     with transaction.atomic():
         order = VideoOrder.objects.select_for_update().select_related("user").filter(
@@ -544,7 +544,7 @@ def approve_video_order(order_id):
         }
 
 
-@sync_to_async
+@database_sync_to_async
 def approve_ad_order(order_id):
     with transaction.atomic():
         order = AdOrder.objects.select_for_update().select_related("user").filter(
@@ -563,7 +563,7 @@ def approve_ad_order(order_id):
         }
 
 
-@sync_to_async
+@database_sync_to_async
 def reject_service_order(model_name, order_id):
     model = VideoOrder if model_name == "video" else AdOrder
     with transaction.atomic():
@@ -581,7 +581,7 @@ def reject_service_order(model_name, order_id):
         }
 
 
-@sync_to_async
+@database_sync_to_async
 def deliver_video_order(order_id, file_id):
     with transaction.atomic():
         order = VideoOrder.objects.select_for_update().select_related("user").filter(
@@ -598,7 +598,7 @@ def deliver_video_order(order_id, file_id):
         }
 
 
-@sync_to_async
+@database_sync_to_async
 def get_pending_payments():
     return list(
         Payment.objects.filter(status="pending")
@@ -607,7 +607,7 @@ def get_pending_payments():
     )
 
 
-@sync_to_async
+@database_sync_to_async
 def get_lessons(telegram_id):
     user = TelegramUser.objects.select_related("active_plan").filter(
         telegram_id=telegram_id
@@ -629,7 +629,7 @@ def get_lessons(telegram_id):
     return list(lessons), user.active_plan
 
 
-@sync_to_async
+@database_sync_to_async
 def save_premium_request(telegram_id, service_type, message):
     user = TelegramUser.objects.filter(telegram_id=telegram_id).first()
     if not user:
@@ -641,7 +641,7 @@ def save_premium_request(telegram_id, service_type, message):
     )
 
 
-@sync_to_async
+@database_sync_to_async
 def get_platform_stats():
     from django.db.models import Sum
     now = timezone.now()
@@ -657,12 +657,12 @@ def get_platform_stats():
     return users_count, by_plan, pending, approved, total, today_total
 
 
-@sync_to_async
+@database_sync_to_async
 def get_users(limit=30):
     return list(TelegramUser.objects.select_related("active_plan").order_by("-joined_at")[:limit])
 
 
-@sync_to_async
+@database_sync_to_async
 def update_card(number, owner):
     card = CardSettings.objects.order_by("-updated_at").first()
     if card:
@@ -673,7 +673,7 @@ def update_card(number, owner):
     return CardSettings.objects.create(card_number=number, card_owner=owner)
 
 
-@sync_to_async
+@database_sync_to_async
 def toggle_plan(plan_id):
     plan = CoursePlan.objects.filter(id=plan_id).first()
     if not plan:
@@ -683,27 +683,27 @@ def toggle_plan(plan_id):
     return plan
 
 
-@sync_to_async
+@database_sync_to_async
 def get_channels():
     return list(CourseChannel.objects.select_related("plan").filter(is_active=True).order_by("plan__sort_order"))
 
 
-@sync_to_async
+@database_sync_to_async
 def get_premium_requests():
     return list(PremiumRequest.objects.select_related("user").order_by("-created_at")[:30])
 
 
-@sync_to_async
+@database_sync_to_async
 def get_bot_setting():
     return BotSetting.objects.order_by("-updated_at").first()
 
 
-@sync_to_async
+@database_sync_to_async
 def get_all_plans():
     return list(CoursePlan.objects.all().order_by("sort_order", "id"))
 
 
-@sync_to_async
+@database_sync_to_async
 def apply_referral(tg, code):
     if not code:
         return
@@ -1493,7 +1493,7 @@ async def wallet_history_user(callback: CallbackQuery):
     if not user:
         await callback.answer("Foydalanuvchi topilmadi.", show_alert=True)
         return
-    items = await sync_to_async(list)(
+    items = await database_sync_to_async(list)(
         WalletTransaction.objects.filter(user=user).order_by("-created_at")[:20]
     )
     if not items:
@@ -2432,7 +2432,7 @@ async def admin_video_orders(callback: CallbackQuery):
     if not is_admin(callback.from_user.id):
         await callback.answer("Ruxsat yo‘q.", show_alert=True)
         return
-    orders = await sync_to_async(list)(
+    orders = await database_sync_to_async(list)(
         VideoOrder.objects.filter(status="pending").select_related("user").order_by("-created_at")
     )
     if not orders:
@@ -2473,7 +2473,7 @@ async def admin_ad_orders(callback: CallbackQuery):
     if not is_admin(callback.from_user.id):
         await callback.answer("Ruxsat yo‘q.", show_alert=True)
         return
-    orders = await sync_to_async(list)(
+    orders = await database_sync_to_async(list)(
         AdOrder.objects.filter(status="pending").select_related("user").order_by("-created_at")
     )
     if not orders:
